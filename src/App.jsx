@@ -2,11 +2,10 @@
 import { useEffect, useState } from "react";
 import AnnoyingStart from "./components/AnnoyingStart";
 import useGameEngine from "./hooks/useGameEngine";
-
+import JumpButton from "./components/JumpButton";
 import GameCanvas from "./components/GameCanvas";
 import GameHUD from "./components/GameHUD";
 import GameOverlay from "./components/GameOverlay";
-import JumpButton from "./components/JumpButton";
 
 import "./App.css";
 
@@ -15,39 +14,33 @@ export default function App() {
   const game = useGameEngine();
 
   useEffect(() => {
-    function handleKeyDown(event) {
-      // Do not allow keyboard controls before the intro is completed
-      if (!introComplete) return;
-
-      if (
-        event.code === "Space" ||
-        event.code === "ArrowUp"
-      ) {
-        event.preventDefault();
-
-        if (game.status === "ready") {
-          game.startGame();
-        } else if (game.status === "running") {
-          game.jump(false);
-        } else if (game.status === "over") {
-          game.startGame();
-        }
-      }
-
-      if (
-        event.code === "Escape" &&
-        game.status === "running"
-      ) {
-        game.pauseGame();
-      }
+  function handleKeyDown(event) {
+    // Completely block keyboard jumping
+    if (
+      event.code === "Space" ||
+      event.code === "ArrowUp"
+    ) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
     }
 
-    window.addEventListener("keydown", handleKeyDown);
+    // Escape is the only keyboard control
+    if (
+      introComplete &&
+      event.code === "Escape" &&
+      game.status === "running"
+    ) {
+      game.pauseGame();
+    }
+  }
 
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [game, introComplete]);
+  window.addEventListener("keydown", handleKeyDown, true);
+
+  return () => {
+    window.removeEventListener("keydown", handleKeyDown, true);
+  };
+}, [game, introComplete]);
 
   return (
     <main className="app-shell">
@@ -119,6 +112,16 @@ export default function App() {
             onResume={game.resumeGame}
           />
 
+          {/* MOVING JUMP BUTTON */}
+
+          {game.status === "running" && (
+            <JumpButton
+              position={game.jumpPos}
+              fakeButtons={game.fakeButtons}
+              onJump={game.jump}
+            />
+          )}
+
           {game.status === "running" && (
             <>
               <button
@@ -128,12 +131,6 @@ export default function App() {
               >
                 Ⅱ
               </button>
-
-              <JumpButton
-                position={game.jumpPos}
-                fakeButtons={game.fakeButtons}
-                onJump={game.jump}
-              />
 
               {game.toast && (
                 <div className="toast">
@@ -156,12 +153,10 @@ export default function App() {
 
             <span>
               <b>PRO TIP:</b> The jump button is not your friend.
-              Keyboard users can press SPACE.
             </span>
           </div>
 
           <div className="controls">
-            <span>SPACE / ↑ JUMP</span>
             <span>ESC PAUSE</span>
             <span>3 LIVES</span>
           </div>
