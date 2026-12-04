@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # React + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
@@ -15,7 +15,7 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-=======
+
 # 🏃 Run For Your Sanity
 
 **The world's least cooperative endless runner.**
@@ -102,35 +102,31 @@ Make sure you have the following installed:
 
 **1. Clone the repository**
 
-```bash
+
 git clone https://github.com/YOUR-USERNAME/YOUR-REPOSITORY.git
-```
+
 
 **2. Navigate to the project directory**
 
-```bash
 cd run-for-your-sanity
-```
+
 
 **3. Install dependencies**
 
-```bash
 npm install
-```
+
 
 **4. Start the development server**
 
-```bash
 npm run dev
-```
+
 
 **5. Open the application**
 
 Visit the local URL displayed in your terminal, usually:
 
-```text
 http://localhost:5173/
-```
+
 
 ## 🕹️ Controls
 
@@ -178,4 +174,4 @@ This project is open-source and available under the MIT License.
 **Made with questionable UX decisions.**
 
 *Please don't blame the runner.*
->>>>>>> f0fbf19b857dc2e8656d09ce1e37b755f12e0e52
+
