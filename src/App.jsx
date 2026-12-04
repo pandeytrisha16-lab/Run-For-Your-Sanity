@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+
 import AnnoyingStart from "./components/AnnoyingStart";
 import useGameEngine from "./hooks/useGameEngine";
 import JumpButton from "./components/JumpButton";
@@ -11,36 +12,45 @@ import "./App.css";
 
 export default function App() {
   const [introComplete, setIntroComplete] = useState(false);
+
   const game = useGameEngine();
 
   useEffect(() => {
-  function handleKeyDown(event) {
-    // Completely block keyboard jumping
-    if (
-      event.code === "Space" ||
-      event.code === "ArrowUp"
-    ) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
+    function handleKeyDown(event) {
+      // Completely block keyboard jumping
+      if (
+        event.code === "Space" ||
+        event.code === "ArrowUp"
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+
+      // Escape is the only keyboard control
+      if (
+        introComplete &&
+        event.code === "Escape" &&
+        game.status === "running"
+      ) {
+        game.pauseGame();
+      }
     }
 
-    // Escape is the only keyboard control
-    if (
-      introComplete &&
-      event.code === "Escape" &&
-      game.status === "running"
-    ) {
-      game.pauseGame();
-    }
-  }
+    window.addEventListener("keydown", handleKeyDown, true);
 
-  window.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+    };
+  }, [game, introComplete]);
 
-  return () => {
-    window.removeEventListener("keydown", handleKeyDown, true);
-  };
-}, [game, introComplete]);
+  // Decide which rotation animation should play
+  const rotationClass =
+    game.chaos?.rotation === 360
+      ? "chaos-spin-clockwise"
+      : game.chaos?.rotation === -360
+        ? "chaos-spin-reverse"
+        : "";
 
   return (
     <main className="app-shell">
@@ -100,7 +110,7 @@ export default function App() {
 
         {/* GAME AREA */}
 
-        <div className="arena-wrap">
+        <div className={`arena-wrap ${rotationClass}`}>
 
           <GameCanvas canvasRef={game.canvasRef} />
 

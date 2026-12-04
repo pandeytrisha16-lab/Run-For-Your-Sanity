@@ -822,3 +822,39 @@ footer span {
     font-size: 19px;
   }
 }
+
+/* =================================
+   CHAOS: 360 DEGREE SCREEN ROTATION
+================================= */
+
+.arena-wrap.chaos-spin-clockwise {
+  transform-origin: center center;
+  animation: chaosSpinClockwise 0.9s cubic-bezier(0.45, 0, 0.55, 1);
+  will-change: transform;
+}
+
+.arena-wrap.chaos-spin-reverse {
+  transform-origin: center center;
+  animation: chaosSpinReverse 0.9s cubic-bezier(0.45, 0, 0.55, 1);
+  will-change: transform;
+}
+
+@keyframes chaosSpinClockwise {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes chaosSpinReverse {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(-360deg);
+  }
+}

@@ -11,10 +11,17 @@ import {
   ANNOYING_MESSAGES,
 } from "../utils/gameConfig";
 
+import { createChaosEngine } from "../chaos/chaosEngine";
+
 export default function useGameEngine() {
   const canvasRef = useRef(null);
   const gameRef = useRef(null);
   const audioRef = useRef(null);
+  const chaosEngineRef = useRef(null);
+
+  if (!chaosEngineRef.current) {
+    chaosEngineRef.current = createChaosEngine();
+  }
 
   const [status, setStatus] = useState("ready");
 
@@ -45,6 +52,21 @@ export default function useGameEngine() {
   const [toast, setToast] = useState("");
   const [countdown, setCountdown] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
+
+  const [chaos, setChaos] = useState({
+    name: "",
+    gravity: 1,
+    float: false,
+    weather: "none",
+    timeOfDay: "day",
+    season: "spring",
+    rotation: 0,
+    tilt: 0,
+    shake: 0,
+    speed: 1,
+    active: false,
+    eventChanged: false,
+  });
 
   const showMessage = useCallback((message) => {
     setToast(message);
@@ -84,12 +106,29 @@ export default function useGameEngine() {
 
       oscillator.start();
       oscillator.stop(audio.currentTime + duration);
-    } catch (error) {
+    } catch {
       console.log("Audio unavailable");
     }
   }, [soundOn]);
 
   const startGame = useCallback(() => {
+    chaosEngineRef.current.reset();
+
+    setChaos({
+      name: "",
+      gravity: 1,
+      float: false,
+      weather: "none",
+      timeOfDay: "day",
+      season: "spring",
+      rotation: 0,
+      tilt: 0,
+      shake: 0,
+      speed: 1,
+      active: false,
+      eventChanged: false,
+    });
+
     gameRef.current = {
       running: true,
       frame: 0,
@@ -97,24 +136,26 @@ export default function useGameEngine() {
       score: 0,
       lives: GAME_CONFIG.initialLives,
       rage: 0,
-
       speed: GAME_CONFIG.initialSpeed,
       spawn: GAME_CONFIG.obstacleSpawnInterval,
-
       obstacles: [],
-
       playerY: GROUND_Y,
       velocityY: 0,
       jumping: false,
-
       invulnerability: 0,
-
       buttonTimer: 0,
       messageTimer: 0,
       countdownTimer: 0,
-
       lastHudUpdate: 0,
       lastMessage: 0,
+      chaos: {
+        timeOfDay: "day",
+        season: "spring",
+        weather: "none",
+        gravity: 1,
+        speed: 1,
+        tilt: 0,
+      },
     };
 
     setHud({
@@ -139,7 +180,6 @@ export default function useGameEngine() {
     setFakeButtons([]);
     setToast("");
     setCountdown(false);
-
     setStatus("running");
 
     showMessage("GOOD LUCK. YOU'LL NEED IT.");
@@ -159,7 +199,6 @@ export default function useGameEngine() {
       }));
 
       showMessage("THAT BUTTON WAS DECORATIVE.");
-
       return;
     }
 
@@ -202,18 +241,81 @@ export default function useGameEngine() {
     let animationId;
     let previousTime = 0;
 
-    function drawBackground(game) {
-      const gradient = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+    // --------------------------------------------------
+    // BACKGROUND
+    // --------------------------------------------------
 
-      gradient.addColorStop(0, "#bce9f2");
-      gradient.addColorStop(1, "#eff5d5");
+    function drawBackground(game) {
+      const effects = game?.chaos || {};
+
+      const night = effects.timeOfDay === "night";
+      const season = effects.season || "spring";
+
+      const skyColors = night
+        ? ["#10172f", "#28385b"]
+        : season === "summer"
+          ? ["#70c9ef", "#f8e4a2"]
+          : season === "autumn"
+            ? ["#e8a16b", "#f4d4a0"]
+            : season === "winter"
+              ? ["#9abbd1", "#e1edf0"]
+              : ["#bce9f2", "#eff5d5"];
+
+      const gradient = ctx.createLinearGradient(
+        0,
+        0,
+        0,
+        GAME_HEIGHT
+      );
+
+      gradient.addColorStop(0, skyColors[0]);
+      gradient.addColorStop(1, skyColors[1]);
 
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-      // Distant hills
-      ctx.fillStyle = "#a8d49a";
+      if (night) {
+        ctx.fillStyle = "#f4f0d0";
+        ctx.beginPath();
+        ctx.arc(835, 75, 27, 0, Math.PI * 2);
+        ctx.fill();
 
+        ctx.fillStyle = "#10172f";
+        ctx.beginPath();
+        ctx.arc(847, 65, 25, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255,255,255,0.85)";
+
+        for (let i = 0; i < 65; i++) {
+          const x = (i * 157) % GAME_WIDTH;
+          const y = (i * 67) % 210;
+          const size = i % 4 === 0 ? 2 : 1;
+
+          ctx.beginPath();
+          ctx.arc(x, y, size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle =
+          season === "summer" ? "#fff0a0" : "#ffe9a3";
+
+        ctx.beginPath();
+        ctx.arc(835, 75, 30, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const hillColors = night
+        ? ["#25384a", "#1c3040"]
+        : season === "autumn"
+          ? ["#bd8452", "#a66d43"]
+          : season === "winter"
+            ? ["#b6cbd1", "#91aeb8"]
+            : season === "summer"
+              ? ["#9bc47a", "#79a95e"]
+              : ["#a8d49a", "#8cbd7d"];
+
+      ctx.fillStyle = hillColors[0];
       ctx.beginPath();
       ctx.moveTo(0, 270);
 
@@ -230,30 +332,85 @@ export default function useGameEngine() {
       ctx.lineTo(0, GROUND_Y);
       ctx.fill();
 
-      // Clouds
-      [
-        [130, 70, 1],
-        [510, 105, 0.8],
-        [820, 58, 1.1],
-      ].forEach(([x, y, size]) => {
-        ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = hillColors[1];
+      ctx.beginPath();
+      ctx.moveTo(0, 290);
 
-        ctx.beginPath();
-        ctx.arc(x, y, 18 * size, 0, Math.PI * 2);
-        ctx.arc(x + 20 * size, y - 8 * size, 23 * size, 0, Math.PI * 2);
-        ctx.arc(x + 44 * size, y, 17 * size, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      for (let x = 0; x <= GAME_WIDTH; x += 100) {
+        ctx.quadraticCurveTo(
+          x + 50,
+          260 + Math.sin(x * 0.5) * 10,
+          x + 100,
+          290
+        );
+      }
 
-      // Ground
-      ctx.fillStyle = "#d4a66f";
-      ctx.fillRect(0, GROUND_Y, GAME_WIDTH, GAME_HEIGHT - GROUND_Y);
+      ctx.lineTo(GAME_WIDTH, GROUND_Y);
+      ctx.lineTo(0, GROUND_Y);
+      ctx.fill();
 
-      ctx.fillStyle = "#7ebc67";
+      if (!night) {
+        [
+          [130, 70, 1],
+          [510, 105, 0.8],
+          [820, 58, 1.1],
+        ].forEach(([x, y, size]) => {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(x, y, 18 * size, 0, Math.PI * 2);
+          ctx.arc(
+            x + 20 * size,
+            y - 8 * size,
+            23 * size,
+            0,
+            Math.PI * 2
+          );
+          ctx.arc(
+            x + 44 * size,
+            y,
+            17 * size,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        });
+      }
+
+      const groundColor = night
+        ? "#293b3b"
+        : season === "winter"
+          ? "#e5edf0"
+          : season === "autumn"
+            ? "#b78350"
+            : season === "summer"
+              ? "#cda66b"
+              : "#d4a66f";
+
+      const grassColor = night
+        ? "#405c50"
+        : season === "winter"
+          ? "#d7e5e9"
+          : season === "autumn"
+            ? "#bd783f"
+            : season === "summer"
+              ? "#a6a84f"
+              : "#7ebc67";
+
+      ctx.fillStyle = groundColor;
+      ctx.fillRect(
+        0,
+        GROUND_Y,
+        GAME_WIDTH,
+        GAME_HEIGHT - GROUND_Y
+      );
+
+      ctx.fillStyle = grassColor;
       ctx.fillRect(0, GROUND_Y, GAME_WIDTH, 12);
 
-      // Moving ground marks
-      ctx.strokeStyle = "rgba(117,75,43,0.25)";
+      ctx.strokeStyle = night
+        ? "rgba(255,255,255,0.12)"
+        : "rgba(117,75,43,0.25)";
+
       ctx.lineWidth = 3;
 
       const offset = ((game?.distance || 0) * 2) % 70;
@@ -264,7 +421,39 @@ export default function useGameEngine() {
         ctx.lineTo(x + 22, 380);
         ctx.stroke();
       }
+
+      if (season === "autumn") {
+        for (let i = 0; i < 18; i++) {
+          const x = (
+            i * 83 + Math.sin(game.frame * 0.025 + i) * 25
+          ) % GAME_WIDTH;
+
+          const y = (
+            i * 37 + game.frame * (0.7 + (i % 3) * 0.2)
+          ) % 260;
+
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(game.frame * 0.02 + i);
+
+          ctx.fillStyle = ["#c96c35", "#e3a044", "#a94f2c"][i % 3];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 5, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+      }
+
+      if (season === "winter") {
+        ctx.fillStyle = "rgba(255,255,255,0.12)";
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      }
     }
+
+    // --------------------------------------------------
+    // PLAYER WITH STRONGER LEFT/RIGHT TILT
+    // --------------------------------------------------
 
     function drawPlayer(game) {
       const y = game?.playerY ?? GROUND_Y;
@@ -277,14 +466,16 @@ export default function useGameEngine() {
       ctx.save();
       ctx.translate(PLAYER_X, y);
 
-      // Shadow
-      ctx.fillStyle = "rgba(55,54,42,0.18)";
+      // Tilt left or right according to the active chaos event.
+      // The character returns upright when the event ends.
+      const tilt = game?.chaos?.tilt || 0;
+      ctx.rotate(tilt * 0.45);
 
+      ctx.fillStyle = "rgba(55,54,42,0.18)";
       ctx.beginPath();
       ctx.ellipse(0, 2, 27, 7, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Legs
       ctx.strokeStyle = "#44352c";
       ctx.lineWidth = 8;
       ctx.lineCap = "round";
@@ -292,30 +483,25 @@ export default function useGameEngine() {
       ctx.beginPath();
       ctx.moveTo(-7, -24);
       ctx.lineTo(-12 + swing, -5);
-
       ctx.moveTo(8, -24);
       ctx.lineTo(13 - swing, -5);
       ctx.stroke();
 
-      // Shoes
       ctx.strokeStyle = "#f4f0e6";
       ctx.lineWidth = 9;
 
       ctx.beginPath();
       ctx.moveTo(-13 + swing, -5);
       ctx.lineTo(-22 + swing, -4);
-
       ctx.moveTo(13 - swing, -5);
       ctx.lineTo(22 - swing, -4);
       ctx.stroke();
 
-      // Body
       ctx.fillStyle = "#e87545";
       ctx.beginPath();
       ctx.roundRect(-18, -53, 36, 35, 12);
       ctx.fill();
 
-      // Arm
       ctx.strokeStyle = "#f2b98b";
       ctx.lineWidth = 8;
 
@@ -324,30 +510,23 @@ export default function useGameEngine() {
       ctx.lineTo(25, -31 + swing * 0.35);
       ctx.stroke();
 
-      // Face
       ctx.fillStyle = "#f2b98b";
-
       ctx.beginPath();
       ctx.arc(0, -67, 21, 0, Math.PI * 2);
       ctx.fill();
 
-      // Hair
       ctx.fillStyle = "#49352b";
-
       ctx.beginPath();
       ctx.arc(-2, -76, 20, Math.PI, Math.PI * 2);
       ctx.lineTo(17, -69);
       ctx.quadraticCurveTo(7, -78, -2, -76);
       ctx.fill();
 
-      // Eye
       ctx.fillStyle = "#2c2925";
-
       ctx.beginPath();
       ctx.arc(7, -68, 2.3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Smile
       ctx.strokeStyle = "#9b5140";
       ctx.lineWidth = 2;
 
@@ -358,9 +537,12 @@ export default function useGameEngine() {
       ctx.restore();
     }
 
+    // --------------------------------------------------
+    // OBSTACLES
+    // --------------------------------------------------
+
     function drawObstacle(obstacle) {
       ctx.save();
-
       ctx.translate(obstacle.x, obstacle.y);
 
       if (obstacle.fake) {
@@ -370,18 +552,17 @@ export default function useGameEngine() {
         ctx.beginPath();
         ctx.ellipse(0, -13, 23, 14, -0.2, 0, Math.PI * 2);
         ctx.fill();
-
       } else if (obstacle.type === "cactus") {
         ctx.fillStyle = "#3f8b58";
-
         ctx.beginPath();
+
         ctx.roundRect(-10, -42, 20, 42, 8);
         ctx.roundRect(-24, -30, 13, 8, 4);
         ctx.roundRect(-24, -42, 8, 20, 4);
         ctx.roundRect(10, -23, 14, 8, 4);
         ctx.roundRect(16, -36, 8, 21, 4);
-        ctx.fill();
 
+        ctx.fill();
       } else if (obstacle.type === "crate") {
         ctx.fillStyle = "#b9783d";
         ctx.fillRect(-20, -35, 40, 35);
@@ -396,16 +577,16 @@ export default function useGameEngine() {
         ctx.moveTo(14, -29);
         ctx.lineTo(-14, -6);
         ctx.stroke();
-
       } else {
         ctx.fillStyle = "#686d78";
-
         ctx.beginPath();
+
         ctx.moveTo(-22, 0);
         ctx.lineTo(-16, -27);
         ctx.lineTo(0, -39);
         ctx.lineTo(20, -24);
         ctx.lineTo(25, 0);
+
         ctx.closePath();
         ctx.fill();
       }
@@ -413,10 +594,212 @@ export default function useGameEngine() {
       ctx.restore();
     }
 
+    // --------------------------------------------------
+    // WEATHER
+    // --------------------------------------------------
+
+    function drawWeather(game) {
+      const weather = game?.chaos?.weather;
+
+      if (!weather || weather === "none") return;
+
+      const frame = game.frame;
+
+      ctx.save();
+
+      if (weather === "rain" || weather === "thunderstorm") {
+        ctx.strokeStyle = "rgba(75, 130, 190, 0.72)";
+        ctx.lineWidth = 2;
+
+        for (let i = 0; i < 130; i++) {
+          const x = (i * 137 + frame * 13) % GAME_WIDTH;
+          const y = (i * 79 + frame * 19) % GAME_HEIGHT;
+
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - 7, y + 19);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "rgba(20, 35, 60, 0.17)";
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      }
+
+      if (weather === "hail") {
+        ctx.fillStyle = "rgba(230, 245, 255, 0.9)";
+
+        for (let i = 0; i < 65; i++) {
+          const x = (i * 173 + frame * 9) % GAME_WIDTH;
+          const y = (i * 97 + frame * 15) % GAME_HEIGHT;
+
+          ctx.beginPath();
+          ctx.arc(x, y, 3 + (i % 3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (weather === "sand") {
+        ctx.fillStyle = "rgba(194, 143, 65, 0.32)";
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        ctx.fillStyle = "rgba(190, 135, 65, 0.8)";
+
+        for (let i = 0; i < 130; i++) {
+          const x =
+            (i * 113 - frame * 8 + GAME_WIDTH * 10) %
+            GAME_WIDTH;
+
+          const y = (i * 71 + frame * 2) % GAME_HEIGHT;
+
+          ctx.beginPath();
+          ctx.arc(x, y, 1 + (i % 3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (weather === "snow") {
+        ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
+
+        for (let i = 0; i < 100; i++) {
+          const x =
+            (i * 127 + Math.sin(frame * 0.03 + i) * 15) %
+            GAME_WIDTH;
+
+          const y = (i * 83 + frame * 2) % GAME_HEIGHT;
+
+          ctx.beginPath();
+          ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (weather === "fog") {
+        const fog = ctx.createLinearGradient(
+          0,
+          0,
+          0,
+          GAME_HEIGHT
+        );
+
+        fog.addColorStop(0, "rgba(220,230,235,0.35)");
+        fog.addColorStop(0.5, "rgba(220,230,235,0.72)");
+        fog.addColorStop(1, "rgba(220,230,235,0.38)");
+
+        ctx.fillStyle = fog;
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        for (let i = 0; i < 5; i++) {
+          const x = (
+            i * 250 + Math.sin(frame * 0.008 + i) * 80
+          ) % (GAME_WIDTH + 200) - 100;
+
+          ctx.fillStyle = "rgba(255,255,255,0.12)";
+          ctx.beginPath();
+          ctx.ellipse(
+            x,
+            170 + i * 35,
+            180,
+            35,
+            0,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+      }
+
+      if (weather === "wind") {
+        ctx.strokeStyle = "rgba(255,255,255,0.7)";
+        ctx.lineWidth = 2;
+
+        for (let i = 0; i < 45; i++) {
+          const x = (i * 83 + frame * 12) % GAME_WIDTH;
+          const y = (i * 53) % GAME_HEIGHT;
+
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 35 + (i % 4) * 10, y - 3);
+          ctx.stroke();
+        }
+      }
+
+      if (
+        weather === "thunderstorm" &&
+        Math.floor(frame) % 95 < 4
+      ) {
+        ctx.fillStyle = "rgba(255,255,255,0.55)";
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        ctx.strokeStyle = "#fff8c9";
+        ctx.lineWidth = 5;
+        ctx.lineCap = "round";
+
+        const lightningX = 250 + (Math.floor(frame / 95) % 3) * 250;
+
+        ctx.beginPath();
+        ctx.moveTo(lightningX, 0);
+        ctx.lineTo(lightningX - 15, 75);
+        ctx.lineTo(lightningX + 12, 105);
+        ctx.lineTo(lightningX - 20, 165);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // --------------------------------------------------
+    // LIGHTING
+    // --------------------------------------------------
+
+    function drawLighting(game) {
+      const effects = game?.chaos || {};
+
+      if (effects.timeOfDay === "night") {
+        ctx.fillStyle = "rgba(9, 15, 42, 0.35)";
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      }
+
+      if (effects.season === "summer") {
+        ctx.fillStyle = "rgba(255, 190, 65, 0.08)";
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+      }
+
+      if (effects.weather === "thunderstorm") {
+        if (Math.floor(game.frame) % 95 < 4) {
+          ctx.fillStyle = "rgba(255,255,255,0.28)";
+          ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+        }
+      }
+    }
+
+    // --------------------------------------------------
+    // GAME UPDATE
+    // --------------------------------------------------
+
     function updateGame(game, dt) {
       game.frame += dt;
 
-      game.distance += game.speed * dt * 0.11;
+      const chaosState = chaosEngineRef.current.update(
+        dt,
+        game.distance
+      );
+
+      game.chaos = chaosState;
+
+      if (chaosState.eventChanged) {
+        setChaos({ ...chaosState });
+
+        if (chaosState.active) {
+          showMessage(chaosState.name + "!");
+        }
+      }
+
+      game.distance +=
+        game.speed *
+        (game.chaos?.speed || 1) *
+        dt *
+        0.11;
+
       game.score = Math.floor(game.distance * 10);
 
       const stage = [...DIFFICULTY_STAGES]
@@ -425,17 +808,13 @@ export default function useGameEngine() {
 
       game.speed = stage.speed;
 
-      // Generate obstacles
       game.spawn -= dt;
 
       if (game.spawn <= 0) {
         const stageIndex = DIFFICULTY_STAGES.indexOf(stage);
-
         const types = ["cactus", "crate", "rock"];
 
-        const fake =
-          stageIndex >= 2 &&
-          Math.random() < 0.22;
+        const fake = stageIndex >= 2 && Math.random() < 0.22;
 
         game.obstacles.push({
           x: GAME_WIDTH + 35,
@@ -450,14 +829,15 @@ export default function useGameEngine() {
           Math.max(37, stage.spawn) + Math.random() * 30;
       }
 
-      // Move obstacles and check collisions
       game.obstacles.forEach((obstacle) => {
-        obstacle.x -= game.speed * dt * 1.65;
+        obstacle.x -=
+          game.speed *
+          (game.chaos?.speed || 1) *
+          dt *
+          1.65;
 
         const close = Math.abs(obstacle.x - PLAYER_X) < 27;
-
-        const playerGrounded =
-          game.playerY >= GROUND_Y - 22;
+        const playerGrounded = game.playerY >= GROUND_Y - 22;
 
         if (
           !obstacle.fake &&
@@ -467,7 +847,6 @@ export default function useGameEngine() {
           game.invulnerability <= 0
         ) {
           obstacle.hit = true;
-
           game.lives -= 1;
           game.rage = Math.min(100, game.rage + 18);
           game.invulnerability = 75;
@@ -495,14 +874,26 @@ export default function useGameEngine() {
         }
       });
 
-      game.obstacles = game.obstacles.filter(
-        (obstacle) => obstacle.x > -70
-      );
+      const floating = game.chaos?.float === true;
 
-      // Jump physics
+      if (
+        floating &&
+        !game.jumping &&
+        game.playerY >= GROUND_Y - 1
+      ) {
+        game.velocityY = -5.5;
+        game.jumping = true;
+      }
+
       if (game.jumping) {
         game.playerY += game.velocityY * dt;
-        game.velocityY += GAME_CONFIG.gravity * dt;
+
+        const gravityMultiplier = game.chaos?.gravity ?? 1;
+
+        game.velocityY +=
+          GAME_CONFIG.gravity *
+          gravityMultiplier *
+          dt;
 
         if (game.playerY >= GROUND_Y) {
           game.playerY = GROUND_Y;
@@ -515,7 +906,6 @@ export default function useGameEngine() {
         game.invulnerability -= dt;
       }
 
-      // Teleport the real jump button
       game.buttonTimer += dt;
 
       if (game.buttonTimer > GAME_CONFIG.buttonTeleportInterval) {
@@ -529,19 +919,16 @@ export default function useGameEngine() {
 
       const stageIndex = DIFFICULTY_STAGES.indexOf(stage);
 
-      // Annoying messages
       game.messageTimer += dt;
 
-      // Fake pause notification
-        if (
+      if (
         stageIndex >= 3 &&
         Math.random() < 0.001 &&
         game.frame - game.lastMessage > 300
-        ) {
+      ) {
         game.lastMessage = game.frame;
-
         showMessage("PAUSED! JUST KIDDING. KEEP RUNNING.");
-        }
+      }
 
       if (stageIndex >= 2 && game.messageTimer > 270) {
         game.messageTimer = 0;
@@ -552,7 +939,6 @@ export default function useGameEngine() {
           ]
         );
 
-        // Fake jump buttons
         if (stageIndex >= 3 && Math.random() < 0.5) {
           const id = Date.now();
 
@@ -572,15 +958,10 @@ export default function useGameEngine() {
         }
       }
 
-      // Fake countdown interruptions
       game.countdownTimer += dt;
 
-      if (
-        stageIndex >= 3 &&
-        game.countdownTimer > 600
-      ) {
+      if (stageIndex >= 3 && game.countdownTimer > 600) {
         game.countdownTimer = 0;
-
         setCountdown(true);
 
         window.setTimeout(() => {
@@ -588,7 +969,6 @@ export default function useGameEngine() {
         }, 950);
       }
 
-      // Update HUD
       if (game.frame - game.lastHudUpdate > 12) {
         game.lastHudUpdate = game.frame;
 
@@ -601,6 +981,10 @@ export default function useGameEngine() {
       }
     }
 
+    // --------------------------------------------------
+    // ANIMATION LOOP
+    // --------------------------------------------------
+
     function animate(timestamp) {
       const dt = Math.min(
         (timestamp - (previousTime || timestamp)) / 16.67,
@@ -610,6 +994,17 @@ export default function useGameEngine() {
       previousTime = timestamp;
 
       const game = gameRef.current;
+
+      ctx.save();
+
+      if (game?.running && game.chaos?.shake) {
+        const intensity = game.chaos.shake;
+
+        ctx.translate(
+          (Math.random() - 0.5) * intensity,
+          (Math.random() - 0.5) * intensity
+        );
+      }
 
       drawBackground(game);
 
@@ -627,17 +1022,33 @@ export default function useGameEngine() {
         drawPlayer(game);
       }
 
-      // Small flowers on the path
+      drawWeather(game);
+      drawLighting(game);
+
       const offset = ((game?.distance || 0) * 5) % 137;
 
       for (let i = 0; i < 9; i++) {
         const x = i * 137 - offset;
 
-        ctx.fillStyle = "#fff7d1";
+        ctx.fillStyle =
+          game?.chaos?.season === "winter"
+            ? "#e8f4fa"
+            : game?.chaos?.season === "autumn"
+              ? "#d58b43"
+              : "#fff7d1";
+
         ctx.beginPath();
-        ctx.arc(x, GROUND_Y + 27 + (i % 2) * 9, 3, 0, Math.PI * 2);
+        ctx.arc(
+          x,
+          GROUND_Y + 27 + (i % 2) * 9,
+          3,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
       }
+
+      ctx.restore();
 
       if (game && game.lives <= 0 && game.running) {
         game.running = false;
@@ -646,7 +1057,11 @@ export default function useGameEngine() {
         const newBest = Math.max(best, finalDistance);
 
         setBest(newBest);
-        localStorage.setItem("sanity-best", String(newBest));
+
+        localStorage.setItem(
+          "sanity-best",
+          String(newBest)
+        );
 
         setHud({
           distance: finalDistance,
@@ -678,12 +1093,11 @@ export default function useGameEngine() {
     toast,
     countdown,
     soundOn,
-
+    chaos,
     startGame,
     jump,
     pauseGame,
     resumeGame,
-
     toggleSound: () => setSoundOn((previous) => !previous),
   };
 }
