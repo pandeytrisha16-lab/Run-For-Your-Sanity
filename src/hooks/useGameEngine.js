@@ -13,6 +13,33 @@ import {
 
 import { createChaosEngine } from "../chaos/chaosEngine";
 
+const PATH_TILT = {
+  min: -7,
+  max: 7,
+  changeInterval: 950,
+  smoothness: 0.055,
+};
+
+function updatePathTilt(game, deltaTime) {
+  const now = performance.now();
+  const intensity = Math.min(1.65, 1 + game.distance / 900);
+
+  if (now - game.lastTiltChange >= PATH_TILT.changeInterval) {
+    const direction = Math.random() < 0.5 ? -1 : 1;
+    const amount =
+      PATH_TILT.min +
+      Math.random() * (PATH_TILT.max - PATH_TILT.min);
+
+    game.targetPathTilt = direction * Math.abs(amount) * intensity;
+    game.lastTiltChange = now;
+  }
+
+  const smoothing = Math.min(1, PATH_TILT.smoothness * deltaTime);
+
+  game.pathTilt +=
+    (game.targetPathTilt - game.pathTilt) * smoothing;
+}
+
 export default function useGameEngine() {
   const canvasRef = useRef(null);
   const gameRef = useRef(null);
@@ -136,6 +163,12 @@ export default function useGameEngine() {
       score: 0,
       lives: GAME_CONFIG.initialLives,
       rage: 0,
+
+      pathTilt: 0,
+      targetPathTilt: 0,
+      lastTiltChange: performance.now(),
+      tiltIntensity: 1,
+
       speed: GAME_CONFIG.initialSpeed,
       spawn: GAME_CONFIG.obstacleSpawnInterval,
       obstacles: [],
@@ -148,6 +181,7 @@ export default function useGameEngine() {
       countdownTimer: 0,
       lastHudUpdate: 0,
       lastMessage: 0,
+
       chaos: {
         timeOfDay: "day",
         season: "spring",
@@ -161,7 +195,7 @@ export default function useGameEngine() {
     setHud({
       distance: 0,
       score: 0,
-      lives: 3,
+      lives: GAME_CONFIG.initialLives,
       rage: 0,
     });
 
@@ -241,9 +275,7 @@ export default function useGameEngine() {
     let animationId;
     let previousTime = 0;
 
-    // --------------------------------------------------
     // BACKGROUND
-    // --------------------------------------------------
 
     function drawBackground(game) {
       const effects = game?.chaos || {};
@@ -357,6 +389,7 @@ export default function useGameEngine() {
         ].forEach(([x, y, size]) => {
           ctx.fillStyle = "#ffffff";
           ctx.beginPath();
+
           ctx.arc(x, y, 18 * size, 0, Math.PI * 2);
           ctx.arc(
             x + 20 * size,
@@ -372,9 +405,17 @@ export default function useGameEngine() {
             0,
             Math.PI * 2
           );
+
           ctx.fill();
         });
       }
+    }
+
+    // GROUND
+
+    function drawGround(game) {
+      const season = game?.chaos?.season || "spring";
+      const night = game?.chaos?.timeOfDay === "night";
 
       const groundColor = night
         ? "#293b3b"
@@ -397,15 +438,16 @@ export default function useGameEngine() {
               : "#7ebc67";
 
       ctx.fillStyle = groundColor;
-      ctx.fillRect(
-        0,
-        GROUND_Y,
-        GAME_WIDTH,
-        GAME_HEIGHT - GROUND_Y
-      );
+      ctx.beginPath();
+      ctx.moveTo(-350, GROUND_Y);
+      ctx.lineTo(GAME_WIDTH + 350, GROUND_Y);
+      ctx.lineTo(GAME_WIDTH + 350, GAME_HEIGHT + 350);
+      ctx.lineTo(-350, GAME_HEIGHT + 350);
+      ctx.closePath();
+      ctx.fill();
 
       ctx.fillStyle = grassColor;
-      ctx.fillRect(0, GROUND_Y, GAME_WIDTH, 12);
+      ctx.fillRect(-350, GROUND_Y, GAME_WIDTH + 700, 12);
 
       ctx.strokeStyle = night
         ? "rgba(255,255,255,0.12)"
@@ -415,7 +457,11 @@ export default function useGameEngine() {
 
       const offset = ((game?.distance || 0) * 2) % 70;
 
-      for (let x = -offset; x < GAME_WIDTH; x += 70) {
+      for (
+        let x = -350 - offset;
+        x < GAME_WIDTH + 350;
+        x += 70
+      ) {
         ctx.beginPath();
         ctx.moveTo(x, 380);
         ctx.lineTo(x + 22, 380);
@@ -424,13 +470,13 @@ export default function useGameEngine() {
 
       if (season === "autumn") {
         for (let i = 0; i < 18; i++) {
-          const x = (
-            i * 83 + Math.sin(game.frame * 0.025 + i) * 25
-          ) % GAME_WIDTH;
+          const x =
+            (i * 83 + Math.sin(game.frame * 0.025 + i) * 25) %
+            GAME_WIDTH;
 
-          const y = (
-            i * 37 + game.frame * (0.7 + (i % 3) * 0.2)
-          ) % 260;
+          const y =
+            (i * 37 + game.frame * (0.7 + (i % 3) * 0.2)) %
+            260;
 
           ctx.save();
           ctx.translate(x, y);
@@ -451,9 +497,7 @@ export default function useGameEngine() {
       }
     }
 
-    // --------------------------------------------------
-    // PLAYER WITH STRONGER LEFT/RIGHT TILT
-    // --------------------------------------------------
+    // PLAYER
 
     function drawPlayer(game) {
       const y = game?.playerY ?? GROUND_Y;
@@ -466,8 +510,6 @@ export default function useGameEngine() {
       ctx.save();
       ctx.translate(PLAYER_X, y);
 
-      // Tilt left or right according to the active chaos event.
-      // The character returns upright when the event ends.
       const tilt = game?.chaos?.tilt || 0;
       ctx.rotate(tilt * 0.45);
 
@@ -537,9 +579,7 @@ export default function useGameEngine() {
       ctx.restore();
     }
 
-    // --------------------------------------------------
     // OBSTACLES
-    // --------------------------------------------------
 
     function drawObstacle(obstacle) {
       ctx.save();
@@ -594,9 +634,7 @@ export default function useGameEngine() {
       ctx.restore();
     }
 
-    // --------------------------------------------------
     // WEATHER
-    // --------------------------------------------------
 
     function drawWeather(game) {
       const weather = game?.chaos?.weather;
@@ -689,9 +727,10 @@ export default function useGameEngine() {
         ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
         for (let i = 0; i < 5; i++) {
-          const x = (
-            i * 250 + Math.sin(frame * 0.008 + i) * 80
-          ) % (GAME_WIDTH + 200) - 100;
+          const x =
+            (i * 250 + Math.sin(frame * 0.008 + i) * 80) %
+              (GAME_WIDTH + 200) -
+            100;
 
           ctx.fillStyle = "rgba(255,255,255,0.12)";
           ctx.beginPath();
@@ -734,7 +773,8 @@ export default function useGameEngine() {
         ctx.lineWidth = 5;
         ctx.lineCap = "round";
 
-        const lightningX = 250 + (Math.floor(frame / 95) % 3) * 250;
+        const lightningX =
+          250 + (Math.floor(frame / 95) % 3) * 250;
 
         ctx.beginPath();
         ctx.moveTo(lightningX, 0);
@@ -747,9 +787,7 @@ export default function useGameEngine() {
       ctx.restore();
     }
 
-    // --------------------------------------------------
     // LIGHTING
-    // --------------------------------------------------
 
     function drawLighting(game) {
       const effects = game?.chaos || {};
@@ -772,9 +810,7 @@ export default function useGameEngine() {
       }
     }
 
-    // --------------------------------------------------
     // GAME UPDATE
-    // --------------------------------------------------
 
     function updateGame(game, dt) {
       game.frame += dt;
@@ -800,11 +836,15 @@ export default function useGameEngine() {
         dt *
         0.11;
 
+      updatePathTilt(game, dt);
+
       game.score = Math.floor(game.distance * 10);
 
       const stage = [...DIFFICULTY_STAGES]
         .reverse()
         .find((item) => game.distance >= item.distance);
+
+      if (!stage) return;
 
       game.speed = stage.speed;
 
@@ -873,6 +913,10 @@ export default function useGameEngine() {
           }
         }
       });
+
+      game.obstacles = game.obstacles.filter(
+        (obstacle) => obstacle.x > -60
+      );
 
       const floating = game.chaos?.float === true;
 
@@ -981,9 +1025,7 @@ export default function useGameEngine() {
       }
     }
 
-    // --------------------------------------------------
     // ANIMATION LOOP
-    // --------------------------------------------------
 
     function animate(timestamp) {
       const dt = Math.min(
@@ -1011,6 +1053,20 @@ export default function useGameEngine() {
       if (game?.running) {
         updateGame(game, dt);
       }
+
+      // Tilt the path and everything on it together.
+      ctx.save();
+
+      const pivotX = PLAYER_X;
+      const pivotY = GROUND_Y;
+      const tiltRadians =
+        ((game?.pathTilt || 0) * Math.PI) / 180;
+
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(tiltRadians);
+      ctx.translate(-pivotX, -pivotY);
+
+      drawGround(game);
 
       (game?.obstacles || []).forEach(drawObstacle);
 
@@ -1048,6 +1104,7 @@ export default function useGameEngine() {
         ctx.fill();
       }
 
+      ctx.restore();
       ctx.restore();
 
       if (game && game.lives <= 0 && game.running) {
